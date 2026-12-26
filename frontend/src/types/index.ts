@@ -268,7 +268,7 @@ export interface QuestionTemplate {
   id: string;
   question_pattern: string;
   answer: string;
-  answer_type: QuestionTemplateType;
+  question_type: QuestionTemplateType;
   category: QuestionTemplateCategory;
   created_at: string;
   updated_at: string;
@@ -282,8 +282,10 @@ export interface JobCheckResult {
 }
 
 // Billing & Subscription
+export type PaidPlan = 'pro_monthly' | 'pro_annual'
+
 export interface BillingStatus {
-  plan: 'free' | 'pro_monthly' | 'pro_annual'
+  plan: 'free' | PaidPlan
   status: 'active' | 'past_due' | 'canceled'
   current_period_end: string | null
   usage: UsageInfo[]
@@ -297,12 +299,12 @@ export interface UsageInfo {
 }
 
 export interface UsageLimitError {
-  error: 'limit_reached'
+  error: 'free_tier_limit_reached'
   feature: string
   limit: number
   used: number
-  reset_at: string | null
-  upgrade_url: string
+  message: string
+  resets_at?: string
 }
 
 export interface OnboardingState {

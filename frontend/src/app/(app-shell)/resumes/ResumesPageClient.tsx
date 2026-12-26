@@ -1062,7 +1062,7 @@ interface KeywordGapTabState {
   resumeText: string
   jobDescription: string
   analysis: KeywordAnalysis | null
-  aiSuggestions: string[]
+  aiSuggestions: string
   isAnalyzing: boolean
   isGettingSuggestions: boolean
   error: string | null
@@ -1072,7 +1072,7 @@ const INITIAL_KEYWORD_GAP_TAB_STATE: KeywordGapTabState = {
   resumeText: '',
   jobDescription: '',
   analysis: null,
-  aiSuggestions: [],
+  aiSuggestions: '',
   isAnalyzing: false,
   isGettingSuggestions: false,
   error: null,
@@ -1160,7 +1160,7 @@ function KeywordGapResultsSection({
   onGetSuggestions,
 }: {
   analysis: KeywordAnalysis | null
-  aiSuggestions: string[]
+  aiSuggestions: string
   isGettingSuggestions: boolean
   onGetSuggestions: () => Promise<void>
 }) {
@@ -1187,7 +1187,7 @@ function KeywordGapResultsSection({
       {Object.keys(analysis.placements).length > 0 && (
         <PlacementRecommendationsCard placements={analysis.placements} />
       )}
-      {aiSuggestions.length > 0 && <KeywordSuggestionsCard suggestions={aiSuggestions} />}
+      {aiSuggestions && <KeywordSuggestionsCard suggestions={aiSuggestions} />}
     </div>
   )
 }
@@ -1282,7 +1282,7 @@ function MissingKeywordsCard({
   onGetSuggestions,
 }: {
   analysis: KeywordAnalysis
-  aiSuggestions: string[]
+  aiSuggestions: string
   isGettingSuggestions: boolean
   onGetSuggestions: () => Promise<void>
 }) {
@@ -1311,7 +1311,7 @@ function MissingKeywordsCard({
             ) : (
               <>
                 <Sparkles className="mr-2 h-4 w-4" />
-                {aiSuggestions.length > 0 ? 'Refresh AI Suggestions' : 'Get AI Suggestions'}
+                {aiSuggestions ? 'Refresh AI Suggestions' : 'Get AI Suggestions'}
               </>
             )}
           </button>
@@ -1344,19 +1344,14 @@ function PlacementRecommendationsCard({
 function KeywordSuggestionsCard({
   suggestions,
 }: {
-  suggestions: string[]
+  suggestions: string
 }) {
   return (
     <div className="rounded-lg bg-[var(--surface-strong)] p-6 shadow">
       <h3 className="mb-4 text-lg font-medium text-[var(--ink)]">AI Optimization Suggestions</h3>
-      <ul className="space-y-3 rounded-md bg-emerald-50 p-4 text-sm text-[var(--ink-secondary)]">
-        {suggestions.map((suggestion) => (
-          <li key={suggestion} className="flex items-start gap-2">
-            <Sparkles className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
-            <span>{suggestion}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="rounded-md bg-emerald-50 p-4 text-sm text-[var(--ink-secondary)]">
+        <AIMarkdown content={suggestions} />
+      </div>
     </div>
   )
 }
@@ -1424,7 +1419,7 @@ function useKeywordGapTabController() {
       ...current,
       isAnalyzing: true,
       error: null,
-      aiSuggestions: [],
+      aiSuggestions: '',
     }))
 
     try {

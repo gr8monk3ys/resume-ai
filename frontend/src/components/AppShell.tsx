@@ -4,6 +4,7 @@ import { AuthProvider } from '@/components/AuthProvider'
 import { Navbar } from '@/components/Navbar'
 import { OfflineIndicator } from '@/components/OfflineIndicator'
 import { RootErrorBoundary } from '@/components/RootErrorBoundary'
+import { UsageLimitPrompt } from '@/components/UsageLimitPrompt'
 import { WebVitalsLoader } from '@/components/WebVitalsLoader'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <RootErrorBoundary>
       <AuthProvider>
         <OfflineIndicator position="top" />
+        <UsageLimitPrompt />
         <div className="app-shell-background min-h-screen overflow-x-clip">
           <div
             aria-hidden="true"

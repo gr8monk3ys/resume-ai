@@ -95,10 +95,6 @@ const nextConfig = {
         pathname: '/**',
       }] : []),
     ],
-
-    // Use CDN loader in production
-    loader: process.env.NODE_ENV === 'production' && cdnUrl ? 'custom' : 'default',
-    loaderFile: process.env.NODE_ENV === 'production' && cdnUrl ? './src/lib/cdn-image-loader.js' : undefined,
   },
 
   // HTTP headers for caching and security
@@ -180,7 +176,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https:",
               "font-src 'self' data:",
-              "connect-src 'self' " + (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000') + (process.env.SENTRY_DSN ? ' https://*.ingest.sentry.io' : ''),
+              "connect-src 'self' " + (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000') + (process.env.NEXT_PUBLIC_SENTRY_DSN ? ' https://*.ingest.sentry.io' : ''),
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

@@ -1435,7 +1435,7 @@ function BillingSettingsSection(): React.ReactElement {
   const handleManageSubscription = async (): Promise<void> => {
     setIsRedirecting(true)
     try {
-      const { url } = await billingApi.createPortal()
+      const { portal_url: url } = await billingApi.createPortal()
       window.location.href = url
     } catch {
       setError('Failed to open billing portal')
@@ -1598,6 +1598,13 @@ function useSettingsPageController() {
     systemHealth,
     isCheckingHealth,
   } = pageState
+
+  // Stripe and billing emails link back to /settings?tab=billing
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab')
+    const tab = TABS.find(({ id }) => id === requested)
+    if (tab) setPageState((prev) => ({ ...prev, activeTab: tab.id }))
+  }, [])
 
   useEffect(() => {
     let isMounted = true
