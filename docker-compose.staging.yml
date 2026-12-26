@@ -13,15 +13,12 @@ services:
       dockerfile: Dockerfile
       args:
         - NEXT_PUBLIC_API_URL=https://api-staging.resuboost.ai
-        - NEXT_PUBLIC_ENVIRONMENT=staging
     image: resuboost-frontend:staging
     container_name: resuboost-frontend-staging
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=https://api-staging.resuboost.ai
-      - NEXT_PUBLIC_ENVIRONMENT=staging
     depends_on:
       backend:
         condition: service_healthy
@@ -55,10 +52,17 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - ./backend/.env.staging
+      - path: ./backend/.env.staging
+        required: false
     environment:
       - DATABASE_URL=postgresql://resuboost:${DB_PASSWORD}@db:5432/resuboost_staging
       - SECRET_KEY=${SECRET_KEY}
+      - REDIS_URL=redis://redis:6379/0
+      - APP_URL=https://staging.resuboost.ai
+      - CORS_ORIGINS=["https://staging.resuboost.ai"]
+      # The site and the API are sibling subdomains; the sign-in cookie must reach both.
+      - COOKIE_DOMAIN=.resuboost.ai
+      - TRUST_PROXY_HEADERS=true
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
@@ -150,7 +154,7 @@ services:
       - "443:443"
     volumes:
       - ./deploy/nginx/staging.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/nginx/ssl:/etc/nginx/ssl:ro
+      - ./deploy/ssl:/etc/nginx/ssl:ro
       - nginx-logs:/var/log/nginx
     depends_on:
       - frontend

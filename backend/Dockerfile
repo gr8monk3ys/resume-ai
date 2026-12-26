@@ -5,9 +5,11 @@ FROM python:3.11-slim AS base
 
 WORKDIR /app
 
-# Install system dependencies including PostgreSQL client libs
+# Install system dependencies including PostgreSQL client libs, and git because
+# llm-client is installed from its repository
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    git \
     libpq-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*

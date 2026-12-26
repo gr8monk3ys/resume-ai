@@ -87,3 +87,6 @@ register-page.png.superpowers/
 # Generated test fixtures
 test_files/large.txt
 CLAUDE.local.md
+
+# TLS certificates and keys for the staging proxy
+deploy/ssl/*.pem
