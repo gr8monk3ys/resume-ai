@@ -6,13 +6,14 @@ import { PricingComparison } from '@/components/PricingComparison'
 import { billingApi } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
-import type { BillingStatus } from '@/types'
+import type { BillingStatus, PaidPlan } from '@/types'
 
 export default function PricingPageClient(): React.ReactElement {
   const { isAuthenticated } = useAuth()
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isUpgrading, setIsUpgrading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -42,17 +43,19 @@ export default function PricingPageClient(): React.ReactElement {
     }
   }, [isAuthenticated])
 
-  const handleUpgrade = async (priceId: string): Promise<void> => {
+  const handleUpgrade = async (plan: PaidPlan): Promise<void> => {
     if (!isAuthenticated) {
       window.location.href = '/register'
       return
     }
 
     setIsUpgrading(true)
+    setError(null)
     try {
-      const { url } = await billingApi.createCheckout(priceId)
+      const { checkout_url: url } = await billingApi.createCheckout(plan)
       window.location.href = url
-    } catch {
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start checkout')
       setIsUpgrading(false)
     }
   }
@@ -68,13 +71,19 @@ export default function PricingPageClient(): React.ReactElement {
         </p>
       </div>
 
+      {error && (
+        <p role="alert" className="mb-6 text-center text-sm text-[var(--status-error-text)]">
+          {error}
+        </p>
+      )}
+
       {isLoading ? (
         <div className="flex min-h-[300px] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[var(--accent)]" />
         </div>
       ) : (
         <PricingComparison
-          onUpgrade={(priceId) => void handleUpgrade(priceId)}
+          onUpgrade={(plan) => void handleUpgrade(plan)}
           currentPlan={billingStatus?.plan}
           isLoading={isUpgrading}
         />

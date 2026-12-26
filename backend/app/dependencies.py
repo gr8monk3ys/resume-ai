@@ -2,13 +2,32 @@
 Shared FastAPI dependencies for the application.
 """
 
-from fastapi import Depends
+import logging
+
+from fastapi import Depends, HTTPException
+from llm_client import LLMConfigurationError
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db, safe_commit
 from app.middleware.auth import get_current_user
 from app.models.profile import Profile
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
+
+
+def ai_http_error(e: Exception, operation: str, user_id: int) -> HTTPException:
+    """Turn a failed AI call into a reply that explains it without leaking internals.
+
+    ``operation`` reads like "Failed to tailor resume". Debug mode adds the cause.
+    """
+    logger.error("%s for user %s: %s", operation, user_id, e)
+    if get_settings().debug:
+        return HTTPException(status_code=500, detail=f"{operation}: {e}")
+    if isinstance(e, LLMConfigurationError):
+        return HTTPException(status_code=503, detail="AI features are not set up on this server.")
+    return HTTPException(status_code=500, detail=f"{operation}. Please try again later.")
 
 
 def get_user_profile(user: User, db: Session) -> Profile:

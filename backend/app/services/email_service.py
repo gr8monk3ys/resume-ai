@@ -10,6 +10,7 @@ Provides:
 
 import logging
 import uuid
+from html import escape
 from typing import Optional
 
 try:
@@ -59,6 +60,10 @@ class EmailService:
             logger.debug("Email disabled — skipping send to %s: %s", to, subject)
             return False
 
+        if not self.api_key:
+            logger.warning("RESEND_API_KEY is not set — cannot send email to %s: %s", to, subject)
+            return False
+
         if resend is None:
             logger.warning(
                 "resend package not installed — cannot send email to %s: %s", to, subject
@@ -93,6 +98,7 @@ class EmailService:
 
     def render_welcome(self, name: str, email: str, verify_url: str) -> str:
         """Welcome + email-verification email sent at registration."""
+        name = escape(name)  # typed by whoever registered the address
         return f"""
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
   <div style="background: #6366f1; padding: 32px 40px; text-align: center;">
@@ -102,7 +108,7 @@ class EmailService:
     <h2 style="color: #1a1a2e; margin-top: 0;">Welcome to ResuBoost, {name}!</h2>
     <p style="color: #444; line-height: 1.6;">
       You're one step closer to landing your next role. Please verify your email
-      address so we can activate your account.
+      address.
     </p>
     <div style="text-align: center; margin: 32px 0;">
       <a href="{verify_url}"
@@ -113,8 +119,7 @@ class EmailService:
       </a>
     </div>
     <p style="color: #888; font-size: 13px; line-height: 1.5;">
-      If you didn't create this account, you can safely ignore this email.<br>
-      This link expires in 24 hours.
+      If you didn't create this account, you can safely ignore this email.
     </p>
   </div>
   <div style="background: #f9fafb; padding: 24px 40px; text-align: center; border-top: 1px solid #e5e7eb;">
@@ -127,6 +132,7 @@ class EmailService:
 
     def render_verification(self, name: str, verify_url: str) -> str:
         """Standalone email-verification email (resend on request)."""
+        name = escape(name)
         return f"""
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
   <div style="background: #6366f1; padding: 32px 40px; text-align: center;">
@@ -146,7 +152,7 @@ class EmailService:
       </a>
     </div>
     <p style="color: #888; font-size: 13px;">
-      Link expires in 24 hours. If you didn't request this, ignore this email.
+      If you didn't request this, ignore this email.
     </p>
   </div>
 </div>

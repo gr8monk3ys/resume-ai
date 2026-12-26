@@ -100,6 +100,10 @@ function defaultIsRetryable(error: unknown, response?: Response): boolean {
 
   // Check HTTP status code
   if (response) {
+    // The rate limiter says when to come back; the free tier's daily limit doesn't.
+    if (response.status === 429 && !response.headers.has('Retry-After')) {
+      return false
+    }
     return RETRYABLE_STATUS_CODES.has(response.status)
   }
 
@@ -173,7 +177,7 @@ export async function fetchWithRetry(
       const response = await fetch(url, fetchOptions)
 
       // Check if the response indicates a retryable error
-      if (!response.ok && isRetryable(null, response)) {
+      if (!response.ok && maxRetries > 0 && isRetryable(null, response)) {
         // Clone response for potential retry error context
         const errorMessage = `HTTP ${response.status}: ${response.statusText}`
 

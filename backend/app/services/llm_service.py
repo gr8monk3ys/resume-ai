@@ -140,7 +140,14 @@ class _ClientProvider(BaseLLMProvider):
         )
 
     def invoke(self, prompt: str) -> str:
-        return self._client.complete(prompt, temperature=self._temperature).text
+        return self._client.complete(
+            prompt,
+            # The hosted providers' current models reject or ignore sampling parameters.
+            temperature=self._temperature if self._name == "ollama" else None,
+            # Anthropic requires a cap and counts thinking against it; the client's
+            # 4096 default can cut off a rewritten resume.
+            max_tokens=16000 if self._name == "anthropic" else None,
+        ).text
 
     @property
     def name(self) -> str:

@@ -17,7 +17,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import sentry_sdk
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
@@ -404,10 +404,13 @@ async def root():
 
 
 @app.get("/health")
-async def health_check():
+async def health_check(response: Response):
     """Health check endpoint with database connectivity verification."""
     db_health = check_db_health()
     is_healthy = db_health.get("status") == "healthy"
+    if not is_healthy:
+        # Hosts and the Docker health check only read the status code.
+        response.status_code = 503
     return {
         "status": "healthy" if is_healthy else "unhealthy",
         "database": db_health,

@@ -22,7 +22,9 @@ import type {
   QuestionTemplate,
   JobCheckResult,
   BillingStatus,
+  PaidPlan,
   OnboardingState,
+  UsageLimitError,
   JobImportResponse,
   JobPreviewResponse,
   BulkImportResponse,
@@ -47,8 +49,22 @@ const DEFAULT_FETCH_OPTIONS: RequestInit = {
  * Type for API error response
  */
 interface ApiErrorResponse {
-  detail?: string
+  /** Text, FastAPI's list of validation problems, or the free tier's limit report */
+  detail?: string | { msg: string }[] | UsageLimitError
   message?: string
+}
+
+/** Fired on `window` when the free tier's limit stops a request; AppShell shows the upgrade prompt. */
+export const USAGE_LIMIT_EVENT = 'usage-limit-reached'
+
+function readApiError(data: ApiErrorResponse): string | undefined {
+  const { detail } = data
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) return detail.map((problem) => problem.msg).join('. ')
+  if (detail?.error === 'free_tier_limit_reached') {
+    window.dispatchEvent(new CustomEvent(USAGE_LIMIT_EVENT, { detail }))
+  }
+  return detail?.message ?? data.message
 }
 
 interface AuthStatusResponse {
@@ -387,7 +403,7 @@ async function apiRequest<T>(
 
       try {
         const errorData = (await response.json()) as ApiErrorResponse
-        errorMessage = errorData.detail ?? errorData.message ?? errorMessage
+        errorMessage = readApiError(errorData) ?? errorMessage
         errorDetails = errorData
       } catch (parseError) {
         // Log parsing failure but use default error message
@@ -553,7 +569,7 @@ export const authApi = {
         let errorMessage = 'Login failed'
         try {
           const errorData = (await response.json()) as ApiErrorResponse
-          errorMessage = errorData.detail ?? errorMessage
+          errorMessage = readApiError(errorData) ?? errorMessage
         } catch (parseError) {
           // Log parsing failure but use default error message
           console.debug('Failed to parse login error response:', parseError)
@@ -735,14 +751,6 @@ export const resumesApi = {
     })
   },
 
-  analyze: async (id: number, token?: string): Promise<ATSAnalysis> => {
-    return authenticatedRequest<ATSAnalysis>(
-      `/api/resumes/${id}/analyze`,
-      token,
-      { method: 'POST' }
-    )
-  },
-
   analyzeContent: async (
     resumeContent: string,
     jobDescription?: string,
@@ -778,7 +786,7 @@ export const resumesApi = {
         let errorMessage = 'Upload failed'
         try {
           const errorData = (await response.json()) as ApiErrorResponse
-          errorMessage = errorData.detail ?? errorMessage
+          errorMessage = readApiError(errorData) ?? errorMessage
         } catch (parseError) {
           // Log parsing failure but use default error message
           console.debug('Failed to parse upload error response:', parseError)
@@ -950,12 +958,16 @@ export const aiApi = {
 
   answerQuestion: async (
     question: string,
-    context?: string,
+    context: { resumeContent?: string; jobDescription?: string } = {},
     token?: string
   ): Promise<AnswerQuestionResponse> => {
     return authenticatedRequest<AnswerQuestionResponse>('/api/ai/answer-question', token, {
       method: 'POST',
-      body: JSON.stringify({ question, context }),
+      body: JSON.stringify({
+        question,
+        resume_content: context.resumeContent,
+        job_description: context.jobDescription,
+      }),
     })
   },
 
@@ -1001,8 +1013,8 @@ export const aiApi = {
     resumeContent: string,
     jobDescription: string,
     token?: string
-  ): Promise<{ optimized_resume: string; suggestions: string[] }> => {
-    return authenticatedRequest<{ optimized_resume: string; suggestions: string[] }>(
+  ): Promise<{ suggestions: string }> => {
+    return authenticatedRequest<{ suggestions: string }>(
       '/api/ai/optimize-resume',
       token,
       {
@@ -1022,12 +1034,12 @@ export const aiApi = {
 export const filtersApi = {
   // Company filters
   listCompanyFilters: async (token?: string): Promise<CompanyFilter[]> => {
-    return authenticatedRequest<CompanyFilter[]>('/api/filters/companies', token)
+    return (await authenticatedRequest<{ items: CompanyFilter[] }>('/api/filters/companies', token)).items
   },
 
   // Alias for backwards compatibility
   getCompanyFilters: async (token?: string): Promise<CompanyFilter[]> => {
-    return authenticatedRequest<CompanyFilter[]>('/api/filters/companies', token)
+    return (await authenticatedRequest<{ items: CompanyFilter[] }>('/api/filters/companies', token)).items
   },
 
   createCompanyFilter: async (
@@ -1048,12 +1060,12 @@ export const filtersApi = {
 
   // Keyword filters
   listKeywordFilters: async (token?: string): Promise<KeywordFilter[]> => {
-    return authenticatedRequest<KeywordFilter[]>('/api/filters/keywords', token)
+    return (await authenticatedRequest<{ items: KeywordFilter[] }>('/api/filters/keywords', token)).items
   },
 
   // Alias for backwards compatibility
   getKeywordFilters: async (token?: string): Promise<KeywordFilter[]> => {
-    return authenticatedRequest<KeywordFilter[]>('/api/filters/keywords', token)
+    return (await authenticatedRequest<{ items: KeywordFilter[] }>('/api/filters/keywords', token)).items
   },
 
   createKeywordFilter: async (
@@ -1074,7 +1086,7 @@ export const filtersApi = {
 
   // Question templates
   listQuestionTemplates: async (token?: string): Promise<QuestionTemplate[]> => {
-    return authenticatedRequest<QuestionTemplate[]>('/api/filters/questions', token)
+    return (await authenticatedRequest<{ items: QuestionTemplate[] }>('/api/filters/questions', token)).items
   },
 
   createQuestionTemplate: async (
@@ -1510,16 +1522,19 @@ export const billingApi = {
     return authenticatedRequest<BillingStatus>('/api/billing/status', token)
   },
 
-  createCheckout: async (priceId: string, token?: string): Promise<{ url: string }> => {
-    return authenticatedRequest<{ url: string }>('/api/billing/checkout', token, {
+  // No retries on either: a 503 here means billing is not set up, not that the server is busy.
+  createCheckout: async (plan: PaidPlan, token?: string): Promise<{ checkout_url: string }> => {
+    return authenticatedRequest<{ checkout_url: string }>('/api/billing/checkout', token, {
       method: 'POST',
-      body: JSON.stringify({ price_id: priceId }),
+      body: JSON.stringify({ plan }),
+      maxRetries: 0,
     })
   },
 
-  createPortal: async (token?: string): Promise<{ url: string }> => {
-    return authenticatedRequest<{ url: string }>('/api/billing/portal', token, {
+  createPortal: async (token?: string): Promise<{ portal_url: string }> => {
+    return authenticatedRequest<{ portal_url: string }>('/api/billing/portal', token, {
       method: 'POST',
+      maxRetries: 0,
     })
   },
 }
@@ -1557,7 +1572,11 @@ export const onboardingApi = {
   update: async (data: Partial<OnboardingState>, token?: string): Promise<OnboardingState> => {
     return authenticatedRequest<OnboardingState>('/api/auth/onboarding', token, {
       method: 'PATCH',
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        completed: data.onboarding_completed,
+        dismissed: data.onboarding_dismissed,
+        step: data.onboarding_step,
+      }),
     })
   },
 

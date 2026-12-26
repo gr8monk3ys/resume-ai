@@ -753,7 +753,7 @@ function KeywordFiltersTab({ filters, onAdd, onDelete }: KeywordFiltersTabProps)
 
 interface AnswerTemplatesTabProps {
   templates: QuestionTemplate[]
-  onAdd: (data: { question_pattern: string; answer: string; answer_type: QuestionTemplateType; category: QuestionTemplateCategory }) => Promise<void>
+  onAdd: (data: { question_pattern: string; answer: string; question_type: QuestionTemplateType; category: QuestionTemplateCategory }) => Promise<void>
   onUpdate: (id: string, data: Partial<QuestionTemplate>) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onImportDefaults: () => Promise<void>
@@ -770,7 +770,7 @@ function AnswerTemplatesTab({ templates, onAdd, onUpdate, onDelete, onImportDefa
   const [formData, setFormData] = useState({
     question_pattern: '',
     answer: '',
-    answer_type: 'text' as QuestionTemplateType,
+    question_type: 'text' as QuestionTemplateType,
     category: 'experience' as QuestionTemplateCategory,
   })
 
@@ -813,7 +813,7 @@ function AnswerTemplatesTab({ templates, onAdd, onUpdate, onDelete, onImportDefa
       setFormData({
         question_pattern: '',
         answer: '',
-        answer_type: 'text',
+        question_type: 'text',
         category: 'experience',
       })
       setShowAddForm(false)
@@ -827,7 +827,7 @@ function AnswerTemplatesTab({ templates, onAdd, onUpdate, onDelete, onImportDefa
     setFormData({
       question_pattern: template.question_pattern,
       answer: template.answer,
-      answer_type: template.answer_type,
+      question_type: template.question_type,
       category: template.category,
     })
     setShowAddForm(true)
@@ -838,7 +838,7 @@ function AnswerTemplatesTab({ templates, onAdd, onUpdate, onDelete, onImportDefa
     setFormData({
       question_pattern: '',
       answer: '',
-      answer_type: 'text',
+      question_type: 'text',
       category: 'experience',
     })
     setShowAddForm(false)
@@ -950,8 +950,8 @@ function AnswerTemplatesTab({ templates, onAdd, onUpdate, onDelete, onImportDefa
               </label>
               <select
                 id="template-answer-type"
-                value={formData.answer_type}
-                onChange={(e) => setFormData({ ...formData, answer_type: e.target.value as QuestionTemplateType })}
+                value={formData.question_type}
+                onChange={(e) => setFormData({ ...formData, question_type: e.target.value as QuestionTemplateType })}
                 className="w-full glass-select"
               >
                 {TEMPLATE_TYPES.map((type) => (
@@ -1034,7 +1034,7 @@ function AnswerTemplatesTab({ templates, onAdd, onUpdate, onDelete, onImportDefa
                 </td>
                 <td className="px-4 py-3">
                   <span className="text-xs text-[var(--muted)] capitalize">
-                    {template.answer_type}
+                    {template.question_type}
                   </span>
                 </td>
                 <td className="px-4 py-3">
@@ -1175,7 +1175,7 @@ function PreviewTemplateModal({ template, onClose }: PreviewTemplateModalProps) 
             <div className="bg-primary-50 border border-primary-200 px-3 py-2 rounded">
               <p className="text-primary-800 font-medium">{template.answer}</p>
               <p className="text-xs text-primary-600 mt-1">
-                Type: {template.answer_type} | Category: {template.category}
+                Type: {template.question_type} | Category: {template.category}
               </p>
             </div>
           </div>
@@ -1290,7 +1290,7 @@ export default function JobFiltersPage() {
   }
 
   // Question template handlers
-  const handleAddQuestionTemplate = async (data: { question_pattern: string; answer: string; answer_type: QuestionTemplateType; category: QuestionTemplateCategory }) => {
+  const handleAddQuestionTemplate = async (data: { question_pattern: string; answer: string; question_type: QuestionTemplateType; category: QuestionTemplateCategory }) => {
     if (!isAuthenticated) return
     const newTemplate = await filtersApi.createQuestionTemplate(data)
     setQuestionTemplates([...questionTemplates, newTemplate])

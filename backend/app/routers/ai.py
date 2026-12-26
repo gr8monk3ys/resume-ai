@@ -3,11 +3,10 @@ AI service router for LLM-powered features.
 """
 
 import asyncio
-import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
-from app.config import get_settings
+from app.dependencies import ai_http_error
 from app.middleware.auth import get_current_user
 from app.middleware.feature_gate import check_usage_limit
 from app.models.user import User
@@ -46,25 +45,7 @@ from app.schemas.ats import (
     SectionScores,
 )
 
-logger = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/api/ai", tags=["AI Services"])
-
-
-def _handle_ai_error(e: Exception, operation: str, user_id: int) -> HTTPException:
-    """
-    Handle AI service errors with appropriate logging and error messages.
-
-    In production, returns generic error messages to avoid exposing internal details.
-    In debug mode, includes the actual error message for debugging.
-    """
-    settings = get_settings()
-    logger.error(f"{operation} failed for user {user_id}: {str(e)}")
-
-    if settings.debug:
-        return HTTPException(status_code=500, detail=f"{operation} failed: {str(e)}")
-    else:
-        return HTTPException(status_code=500, detail=f"{operation} failed. Please try again later.")
 
 
 @router.post("/tailor-resume", response_model=TailorResumeResponse)
@@ -82,6 +63,7 @@ async def tailor_resume(
             llm_service.tailor_resume,
             resume=request.resume_content,
             job_description=request.job_description,
+            user_id=int(current_user.id),
         )
 
         return TailorResumeResponse(
@@ -90,7 +72,7 @@ async def tailor_resume(
             keywords_added=[],
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to tailor resume", current_user.id)
+        raise ai_http_error(e, "Failed to tailor resume", current_user.id)
 
 
 @router.post("/answer-question", response_model=AnswerQuestionResponse)
@@ -110,6 +92,7 @@ async def answer_question(
             question_type=request.question_type,
             resume=request.resume_content or "",
             job_description=request.job_description or "",
+            user_id=int(current_user.id),
         )
 
         return AnswerQuestionResponse(
@@ -117,7 +100,7 @@ async def answer_question(
             tips=["Personalize further with specific examples", "Keep response concise"],
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to generate answer", current_user.id)
+        raise ai_http_error(e, "Failed to generate answer", current_user.id)
 
 
 @router.post("/interview-prep", response_model=InterviewPrepResponse)
@@ -136,6 +119,7 @@ async def interview_prep(
             question=request.question,
             resume=request.resume_content or "",
             job_description=request.job_description or "",
+            user_id=int(current_user.id),
         )
 
         # Parse STAR components if available
@@ -150,7 +134,7 @@ async def interview_prep(
 
         return response
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to generate interview answer", current_user.id)
+        raise ai_http_error(e, "Failed to generate interview answer", current_user.id)
 
 
 @router.post("/grammar-check", response_model=GrammarCorrectionResponse)
@@ -167,6 +151,7 @@ async def grammar_check(
         corrected = await asyncio.to_thread(
             llm_service.correct_grammar,
             request.text,
+            user_id=int(current_user.id),
         )
 
         return GrammarCorrectionResponse(
@@ -174,7 +159,7 @@ async def grammar_check(
             corrections_made=[],
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to check grammar", current_user.id)
+        raise ai_http_error(e, "Failed to check grammar", current_user.id)
 
 
 @router.post("/optimize-resume")
@@ -192,11 +177,12 @@ async def optimize_resume(
             llm_service.optimize_resume,
             resume=request.resume_content,
             job_description=request.job_description,
+            user_id=int(current_user.id),
         )
 
         return {"suggestions": suggestions}
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to optimize resume", current_user.id)
+        raise ai_http_error(e, "Failed to optimize resume", current_user.id)
 
 
 @router.post("/networking-email", response_model=NetworkingEmailResponse)
@@ -216,6 +202,7 @@ async def generate_networking_email(
             company=request.company,
             purpose=request.purpose,
             background=request.background,
+            user_id=int(current_user.id),
         )
 
         # Parse subject and body from the generated email
@@ -249,7 +236,7 @@ async def generate_networking_email(
             full_email=full_email,
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to generate networking email", current_user.id)
+        raise ai_http_error(e, "Failed to generate networking email", current_user.id)
 
 
 @router.post("/keyword-suggestions", response_model=KeywordSuggestionsResponse)
@@ -281,6 +268,7 @@ async def get_keyword_suggestions(
             resume=request.resume_content,
             job_description=request.job_description,
             missing_keywords=missing_keywords,
+            user_id=int(current_user.id),
         )
 
         return KeywordSuggestionsResponse(
@@ -289,7 +277,7 @@ async def get_keyword_suggestions(
             matched_keywords=matched_keywords,
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to get keyword suggestions", current_user.id)
+        raise ai_http_error(e, "Failed to get keyword suggestions", current_user.id)
 
 
 @router.post("/job-match-score", response_model=JobMatchScoreResponse)
@@ -317,7 +305,7 @@ async def calculate_job_match_score(
             found_skills=analysis.get("found_skills", {}),
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to calculate job match score", current_user.id)
+        raise ai_http_error(e, "Failed to calculate job match score", current_user.id)
 
 
 # =============================================================================
@@ -364,7 +352,7 @@ def ats_analyze(
             keyword_breakdown=KeywordBreakdown(**result.keyword_breakdown),
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to analyze resume", current_user.id)
+        raise ai_http_error(e, "Failed to analyze resume", current_user.id)
 
 
 @router.post("/extract-keywords", response_model=ExtractKeywordsResponse)
@@ -398,7 +386,7 @@ def extract_keywords(
             total_keywords=total,
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to extract keywords", current_user.id)
+        raise ai_http_error(e, "Failed to extract keywords", current_user.id)
 
 
 @router.post("/ats-keyword-suggestions", response_model=ATSKeywordSuggestionsResponse)
@@ -458,7 +446,7 @@ def ats_keyword_suggestions(
             match_percentage=round(match_percentage, 1),
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to get keyword suggestions", current_user.id)
+        raise ai_http_error(e, "Failed to get keyword suggestions", current_user.id)
 
 
 @router.post("/experience-match", response_model=ExperienceMatchResponse)
@@ -498,4 +486,4 @@ def calculate_experience_match(
             resume_experience=resume_experience,
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to calculate experience match", current_user.id)
+        raise ai_http_error(e, "Failed to calculate experience match", current_user.id)

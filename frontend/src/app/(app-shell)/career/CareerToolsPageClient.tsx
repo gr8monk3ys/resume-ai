@@ -1181,7 +1181,7 @@ function ApplicationQATab({ resumes }: ApplicationQATabProps) {
     try {
       const response = await aiApi.answerQuestion(
         questionToUse,
-        `Resume: ${selectedResume?.content || ''}\n\nJob Description: ${jobDescription || ''}`
+        { resumeContent: selectedResume?.content, jobDescription }
       )
 
       const data = response

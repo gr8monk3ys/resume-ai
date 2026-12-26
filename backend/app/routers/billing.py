@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.middleware.auth import get_current_user
+from app.middleware.feature_gate import get_metered_usage, is_pro_user
 from app.models.subscription import Subscription
 from app.models.user import User
 from app.schemas.billing import (
@@ -36,14 +37,16 @@ def get_billing_status(
     """
     sub = db.query(Subscription).filter(Subscription.user_id == current_user.id).first()
 
+    usage = [] if is_pro_user(sub) else get_metered_usage(db, int(current_user.id))
+
     if sub is None:
-        return BillingStatusResponse(plan="free", status="active")
+        return BillingStatusResponse(plan="free", status="active", usage=usage)
 
     return BillingStatusResponse(
         plan=str(sub.plan),
         status=str(sub.status),
         current_period_end=sub.current_period_end,  # type: ignore[arg-type]
-        usage=[],
+        usage=usage,
     )
 
 
@@ -62,16 +65,35 @@ def create_checkout_session(
 
     settings = get_settings()
 
+    price_id = {
+        "pro_monthly": settings.stripe_pro_monthly_price_id,
+        "pro_annual": settings.stripe_pro_annual_price_id,
+    }[body.plan]
+    if not (settings.enable_billing and settings.stripe_secret_key and price_id):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Upgrades are not available yet.",
+        )
+
+    # Checkout always starts a new subscription: a second one would charge twice.
+    sub = db.query(Subscription).filter(Subscription.user_id == current_user.id).first()
+    if sub and sub.stripe_subscription_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You already have a subscription. Change it in Settings, under Billing.",
+        )
+
     billing_service = get_billing_service()
 
-    success_url = body.success_url or f"{settings.app_url}/settings/billing?success=true"
-    cancel_url = body.cancel_url or f"{settings.app_url}/settings/billing"
+    success_url = body.success_url or f"{settings.app_url}/settings?tab=billing&success=true"
+    cancel_url = body.cancel_url or f"{settings.app_url}/settings?tab=billing"
 
     try:
         checkout_url = billing_service.create_checkout_session(
             user_id=int(current_user.id),
             email=str(current_user.email),
-            price_id=body.price_id,
+            price_id=price_id,
+            plan=body.plan,
             success_url=success_url,
             cancel_url=cancel_url,
             db=db,
@@ -85,7 +107,7 @@ def create_checkout_session(
     if checkout_url is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Billing is not configured. Please contact support.",
+            detail="Checkout could not be started. Please try again later.",
         )
 
     return CheckoutResponse(checkout_url=checkout_url)
@@ -115,7 +137,7 @@ def create_portal_session(
         )
 
     billing_service = get_billing_service()
-    return_url = f"{settings.app_url}/settings/billing"
+    return_url = f"{settings.app_url}/settings?tab=billing"
 
     portal_url = billing_service.create_portal_session(
         stripe_customer_id=str(sub.stripe_customer_id),

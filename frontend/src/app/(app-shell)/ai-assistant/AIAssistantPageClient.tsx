@@ -66,7 +66,7 @@ export default function AIAssistantPage() {
     try {
       const response = await aiApi.answerQuestion(
         question,
-        `Resume: ${selectedResume?.content || ''}\n\nJob Description: ${jobDescription}`
+        { resumeContent: selectedResume?.content, jobDescription }
       );
       setResult((response).answer);
     } catch (error) {

@@ -5,7 +5,7 @@ Subscription and usage tracking models for billing.
 from datetime import datetime, timezone
 
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Integer, String
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import backref, relationship
 
 from app.database import Base
 
@@ -29,7 +29,9 @@ class Subscription(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
-    user = relationship("User", backref="subscription", uselist=False)
+    user = relationship(
+        "User", backref=backref("subscription", uselist=False, passive_deletes=True)
+    )
 
 
 class UsageRecord(Base):

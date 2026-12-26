@@ -23,8 +23,6 @@ function formatResetDate(resetAt: string): string {
   })
 }
 
-const PRO_MONTHLY_PRICE_ID = 'price_pro_monthly'
-
 export function UpgradeModal({
   feature,
   limit,
@@ -39,7 +37,7 @@ export function UpgradeModal({
     setIsLoading(true)
     setError(null)
     try {
-      const { url } = await billingApi.createCheckout(PRO_MONTHLY_PRICE_ID)
+      const { checkout_url: url } = await billingApi.createCheckout('pro_monthly')
       window.location.href = url
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start checkout')

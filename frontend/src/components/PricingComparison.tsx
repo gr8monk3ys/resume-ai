@@ -1,10 +1,13 @@
 'use client'
 
 import { Check, X } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 
+import type { PaidPlan } from '@/types'
+
 interface PricingComparisonProps {
-  onUpgrade: (priceId: string) => void
+  onUpgrade: (plan: PaidPlan) => void
   currentPlan?: string
   isLoading?: boolean
 }
@@ -29,9 +32,6 @@ const FEATURES: FeatureRow[] = [
   { label: 'Email notifications', free: '', pro: 'Yes', freeHas: false, proHas: true },
 ]
 
-const MONTHLY_PRICE_ID = 'price_pro_monthly'
-const ANNUAL_PRICE_ID = 'price_pro_annual'
-
 export function PricingComparison({
   onUpgrade,
   currentPlan,
@@ -41,7 +41,6 @@ export function PricingComparison({
 
   const isPro = currentPlan === 'pro_monthly' || currentPlan === 'pro_annual'
   const monthlyPrice = isAnnual ? 12 : 15
-  const priceId = isAnnual ? ANNUAL_PRICE_ID : MONTHLY_PRICE_ID
 
   return (
     <div className="w-full max-w-4xl mx-auto">
@@ -118,12 +117,9 @@ export function PricingComparison({
 
           <div className="mt-6">
             {!isPro && !currentPlan ? (
-              <button
-                type="button"
-                className="glass-button-secondary w-full"
-              >
+              <Link href="/register" className="glass-button-secondary block w-full text-center">
                 Start Free
-              </button>
+              </Link>
             ) : !isPro ? (
               <button
                 type="button"
@@ -193,7 +189,7 @@ export function PricingComparison({
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() => onUpgrade(priceId)}
+                onClick={() => onUpgrade(isAnnual ? 'pro_annual' : 'pro_monthly')}
                 className="glass-button-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? 'Processing...' : 'Upgrade to Pro'}

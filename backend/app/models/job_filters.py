@@ -8,7 +8,7 @@ from enum import Enum
 from sqlalchemy import Column, DateTime
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy import ForeignKey, Integer, String, Text
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import backref, relationship
 
 from app.database import Base
 
@@ -61,7 +61,7 @@ class CompanyFilter(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     # Relationship
-    user = relationship("User", backref="company_filters")
+    user = relationship("User", backref=backref("company_filters", passive_deletes=True))
 
 
 class KeywordFilter(Base):
@@ -83,7 +83,7 @@ class KeywordFilter(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     # Relationship
-    user = relationship("User", backref="keyword_filters")
+    user = relationship("User", backref=backref("keyword_filters", passive_deletes=True))
 
 
 class ApplicationQuestion(Base):
@@ -109,7 +109,7 @@ class ApplicationQuestion(Base):
     )
 
     # Relationship
-    user = relationship("User", backref="application_questions")
+    user = relationship("User", backref=backref("application_questions", passive_deletes=True))
 
 
 # Default question templates

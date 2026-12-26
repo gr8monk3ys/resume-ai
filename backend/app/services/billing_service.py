@@ -54,6 +54,7 @@ class BillingService:
         success_url: str,
         cancel_url: str,
         db,
+        plan: Optional[str] = None,
     ) -> Optional[str]:
         """
         Create a Stripe Checkout session and return the session URL.
@@ -79,12 +80,16 @@ class BillingService:
             else:
                 customer_kwargs["customer_email"] = email
 
+            metadata = {"user_id": str(user_id)}
+            if plan:
+                metadata["plan"] = plan
+
             session = stripe.checkout.Session.create(
                 mode="subscription",
                 line_items=[{"price": price_id, "quantity": 1}],
                 success_url=success_url,
                 cancel_url=cancel_url,
-                metadata={"user_id": str(user_id)},
+                metadata=metadata,
                 **customer_kwargs,
             )
             logger.info("Checkout session created for user %s: %s", user_id, session.id)
@@ -130,6 +135,28 @@ class BillingService:
                 "Failed to create portal session for customer %s: %s", stripe_customer_id, exc
             )
             return None
+
+    # ------------------------------------------------------------------
+    # Cancellation
+    # ------------------------------------------------------------------
+
+    def cancel_subscription(self, stripe_subscription_id: str) -> bool:
+        """
+        Cancel a subscription at Stripe now, so it never charges again.
+
+        Returns True when it is cancelled or Stripe no longer has it.
+        """
+        if not self.enabled or stripe is None:
+            logger.error("Billing is off: cannot cancel subscription %s", stripe_subscription_id)
+            return False
+
+        try:
+            stripe.Subscription.cancel(stripe_subscription_id)
+        except Exception as exc:
+            if getattr(exc, "code", None) != "resource_missing":
+                logger.error("Failed to cancel subscription %s: %s", stripe_subscription_id, exc)
+                return False
+        return True
 
     # ------------------------------------------------------------------
     # Webhooks
@@ -207,7 +234,7 @@ class BillingService:
 
         sub.stripe_customer_id = customer_id
         sub.stripe_subscription_id = subscription_id
-        sub.plan = "pro_monthly"  # default; updated by subscription.updated event
+        sub.plan = session.get("metadata", {}).get("plan", "pro_monthly")
         sub.status = "active"
         db.commit()
         logger.info("Subscription created/updated for user %s (customer: %s)", user_id, customer_id)
@@ -238,7 +265,10 @@ class BillingService:
 
         sub.status = subscription.get("status", sub.status)
 
-        period_end = subscription.get("current_period_end")
+        # Stripe moved the period end from the subscription to its items in API 2025-03-31.
+        period_end = subscription.get("current_period_end") or (
+            items[0].get("current_period_end") if items else None
+        )
         if period_end:
             sub.current_period_end = datetime.fromtimestamp(period_end, tz=timezone.utc)
 
@@ -298,7 +328,7 @@ class BillingService:
             user = db.query(User).filter(User.id == sub.user_id).first()
             if user:
                 email_service = get_email_service()
-                update_url = f"{settings.app_url}/settings/billing"
+                update_url = f"{settings.app_url}/settings?tab=billing"
                 html = email_service.render_payment_failed(
                     name=user.full_name or user.username,
                     update_url=update_url,

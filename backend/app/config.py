@@ -11,10 +11,13 @@ import warnings
 from functools import lru_cache
 from typing import Optional
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Default secret key - ONLY for development/testing
 _DEFAULT_SECRET_KEY = "INSECURE-DEFAULT-KEY-CHANGE-IN-PRODUCTION"
+# The value .env.example ships with: copying that file is not setting a key.
+_PLACEHOLDER_SECRET_KEYS = {"", _DEFAULT_SECRET_KEY, "your-secret-key-change-in-production"}
 
 
 class Settings(BaseSettings):
@@ -74,15 +77,15 @@ class Settings(BaseSettings):
 
     # OpenAI
     openai_api_key: Optional[str] = None
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str = "gpt-6-luna"
 
     # Anthropic
     anthropic_api_key: Optional[str] = None
-    anthropic_model: str = "claude-3-haiku-20240307"
+    anthropic_model: str = "claude-haiku-5-5"
 
     # Google
     google_api_key: Optional[str] = None
-    google_model: str = "gemini-1.5-flash"
+    google_model: str = "gemini-3.5-flash-lite"
 
     # Ollama
     ollama_base_url: str = "http://localhost:11434"
@@ -183,6 +186,14 @@ class Settings(BaseSettings):
         env_nested_delimiter="__",
     )
 
+    @field_validator("database_url")
+    @classmethod
+    def _accept_postgres_scheme(cls, value: str) -> str:
+        """Hosts hand out ``postgres://`` URLs, which SQLAlchemy refuses."""
+        if value.startswith("postgres://"):
+            return value.replace("postgres://", "postgresql://", 1)
+        return value
+
 
 @lru_cache
 def get_settings() -> Settings:
@@ -197,7 +208,7 @@ def get_settings() -> Settings:
     settings = Settings()
 
     # Security validation for secret key
-    if settings.secret_key == _DEFAULT_SECRET_KEY:
+    if settings.secret_key in _PLACEHOLDER_SECRET_KEYS:
         if os.getenv("TESTING", "false").lower() == "true" or settings.debug:
             # Auto-generate a random key for dev/testing so the app starts without config
             warnings.warn(

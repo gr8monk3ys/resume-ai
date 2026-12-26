@@ -605,6 +605,22 @@ class TestProviderCredentials:
 
         assert built.model == "claude-haiku-4-5"
 
+    @pytest.mark.parametrize(
+        ("provider", "temperature"),
+        [("openai", None), ("anthropic", None), ("google", None), ("ollama", 0.7)],
+    )
+    def test_only_local_models_get_a_temperature(self, provider, temperature):
+        """The hosted providers' current models refuse the parameter."""
+        settings = self._settings_with(
+            openai_api_key="k", anthropic_api_key="k", google_api_key="k"
+        )
+        with patch("app.services.llm_service.get_settings", return_value=settings):
+            built = get_llm_provider(provider)
+        with patch.object(built._client, "complete") as complete:
+            built.invoke("hello")
+
+        assert complete.call_args.kwargs["temperature"] == temperature
+
     def test_retry_settings_reach_the_client(self):
         """get_retry_stats must not report a number the backoff ignores."""
         settings = self._settings_with(

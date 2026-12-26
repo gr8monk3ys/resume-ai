@@ -8,10 +8,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.database import get_db, safe_commit
-from app.dependencies import get_user_profile
+from app.dependencies import ai_http_error, get_user_profile
 from app.middleware.auth import get_current_user
+from app.middleware.feature_gate import check_usage_limit
 from app.models.career_journal import CareerJournalEntry
 from app.models.profile import Profile
 from app.models.user import User
@@ -179,6 +179,7 @@ def enhance_achievement(
     entry_id: int,
     request: Optional[EnhanceAchievementRequest] = None,
     current_user: User = Depends(get_current_user),
+    _limit=Depends(check_usage_limit("ai_generation")),
     db: Session = Depends(get_db),
 ):
     """AI-enhance an achievement description to be more impactful."""
@@ -205,20 +206,11 @@ def enhance_achievement(
 
     try:
         llm_service = get_llm_service()
-        enhanced_text = llm_service.enhance_achievement(original_text)
+        enhanced_text = llm_service.enhance_achievement(original_text, user_id=int(current_user.id))
 
         return EnhanceAchievementResponse(
             original=original_text,
             enhanced=enhanced_text,
         )
     except Exception as e:
-        settings = get_settings()
-        detail = (
-            f"Failed to enhance achievement: {str(e)}"
-            if settings.debug
-            else "Failed to enhance achievement. Please try again."
-        )
-        raise HTTPException(
-            status_code=500,
-            detail=detail,
-        )
+        raise ai_http_error(e, "Failed to enhance achievement", int(current_user.id)) from e
