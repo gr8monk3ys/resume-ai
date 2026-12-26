@@ -10,7 +10,7 @@ secret stores, never in this repo. [`.env.example`](../.env.example) explains ea
   `api.example.com`. The sign-in cookie is set by the API and read by the site, so two
   unrelated addresses (a `vercel.app` site with an API elsewhere) cannot stay signed in.
 - **AI provider.** `mock` returns canned text and must not go live.
-- **Terms and privacy pages.** Sign-up links to `/terms` and `/privacy`, which do not
+- **Terms and privacy pages.** The sign-in page links to `/terms` and `/privacy`, which do not
   exist yet. Their text is a legal decision.
 
 ## 2. Database
