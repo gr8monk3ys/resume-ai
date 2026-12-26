@@ -16,7 +16,7 @@ tradeoff is documented in `backend/app/routers/ai.py` next to the `/api/ai/ats-a
 endpoint. Real ATS systems are keyword matchers, so matching them algorithmically is more
 honest than asking a model to guess a number.
 
-This runs locally. It is not deployed anywhere. `LLM_PROVIDER` defaults to `mock`, so
+This runs locally. It is not deployed anywhere; [docs/go-live.md](docs/go-live.md) lists what that takes. `LLM_PROVIDER` defaults to `mock`, so
 everything works with no API key; set a provider in `.env` for real generations.
 
 Made by [Lorenzo Scaturchio](https://lscaturchio.xyz).
@@ -34,7 +34,7 @@ make dev        # backend on :8000, frontend on :3000
 Or by hand:
 
 ```bash
-cd backend  && uv sync && uv run uvicorn app.main:app --reload --port 8000
+cd backend  && uv sync && DEBUG=true uv run uvicorn app.main:app --reload --port 8000
 cd frontend && bun install && bun run dev
 ```
 
@@ -43,7 +43,8 @@ the same two services plus Postgres if you prefer containers.
 
 ## Configure
 
-Copy `.env.example` to `.env`. The variables that matter:
+Copy `.env.example` to `.env`. With `DEBUG=false` the app leaves the tables to
+`uv run alembic upgrade head`; with `DEBUG=true` it creates them itself. The variables that matter:
 
 ```bash
 LLM_PROVIDER=mock            # openai | anthropic | google | ollama | mock
