@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db, safe_commit
-from app.dependencies import get_user_profile
+from app.dependencies import ai_http_error, get_user_profile
 from app.middleware.auth import get_current_user
+from app.middleware.feature_gate import check_usage_limit
 from app.models.cover_letter import CoverLetter
 from app.models.profile import Profile
 from app.models.user import User
@@ -88,6 +89,7 @@ def create_cover_letter(
 async def generate_cover_letter(
     data: CoverLetterGenerate,
     current_user: User = Depends(get_current_user),
+    _limit=Depends(check_usage_limit("ai_generation")),
     db: Session = Depends(get_db),
 ):
     """Generate a cover letter using AI."""
@@ -96,15 +98,18 @@ async def generate_cover_letter(
     profile = get_user_profile(current_user, db)
 
     # Get LLM service and generate cover letter
-    llm_service = get_llm_service()
-    generated_content = await asyncio.to_thread(
-        llm_service.generate_cover_letter,
-        resume=data.resume_content,
-        job_description=data.job_description,
-        company_name=data.company_name,
-        position=data.position,
-        user_id=int(current_user.id),
-    )
+    try:
+        llm_service = get_llm_service()
+        generated_content = await asyncio.to_thread(
+            llm_service.generate_cover_letter,
+            resume=data.resume_content,
+            job_description=data.job_description,
+            company_name=data.company_name,
+            position=data.position,
+            user_id=int(current_user.id),
+        )
+    except Exception as e:
+        raise ai_http_error(e, "Failed to generate cover letter", int(current_user.id)) from e
 
     # Save to database
     cover_letter = CoverLetter(

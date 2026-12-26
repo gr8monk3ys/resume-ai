@@ -3,35 +3,24 @@ Nudge system router — surfaces actionable follow-up cards.
 """
 
 import asyncio
-import logging
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.database import get_db
-from app.dependencies import get_user_profile
+from app.dependencies import ai_http_error, get_user_profile
 from app.middleware.auth import get_current_user
+from app.middleware.feature_gate import check_usage_limit
 from app.models.interview_event import InterviewEvent
 from app.models.job_application import JobApplication
 from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.nudge import DraftRequest, DraftResponse, NudgeItem, NudgeResponse
 
-logger = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/api/nudges", tags=["Nudges"])
 
 MAX_NUDGES = 20
-
-
-def _handle_ai_error(e: Exception, operation: str, user_id: int) -> HTTPException:
-    settings = get_settings()
-    logger.error(f"{operation} failed for user {user_id}: {str(e)}")
-    if settings.debug:
-        return HTTPException(status_code=500, detail=f"{operation} failed: {str(e)}")
-    return HTTPException(status_code=500, detail=f"{operation} failed. Please try again later.")
 
 
 @router.get("", response_model=NudgeResponse)
@@ -215,6 +204,7 @@ def list_nudges(
 async def generate_draft(
     request: DraftRequest,
     current_user: User = Depends(get_current_user),
+    _limit=Depends(check_usage_limit("ai_generation")),
 ):
     """Generate AI draft content for a nudge action."""
     from app.services.llm_service import get_llm_service
@@ -332,4 +322,4 @@ async def generate_draft(
             tips=tips_map.get(request.nudge_type, []),
         )
     except Exception as e:
-        raise _handle_ai_error(e, "Failed to generate draft", int(current_user.id))
+        raise ai_http_error(e, "Failed to generate draft", int(current_user.id))

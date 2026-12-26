@@ -60,6 +60,10 @@ class EmailService:
             logger.debug("Email disabled — skipping send to %s: %s", to, subject)
             return False
 
+        if not self.api_key:
+            logger.warning("RESEND_API_KEY is not set — cannot send email to %s: %s", to, subject)
+            return False
+
         if resend is None:
             logger.warning(
                 "resend package not installed — cannot send email to %s: %s", to, subject

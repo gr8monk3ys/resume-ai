@@ -14,8 +14,11 @@ Tests:
 - Job match score
 """
 
+from unittest.mock import patch
+
 import pytest
 from httpx import AsyncClient
+from llm_client import LLMConfigurationError
 from sqlalchemy.orm import Session
 
 from app.models.profile import Profile
@@ -580,3 +583,47 @@ class TestOptimizeResume:
             json={"resume_content": "Test resume"},
         )
         assert response.status_code == 401
+
+
+class TestAIFailures:
+    """What a user sees when the provider is not set up or falls over."""
+
+    CASES = [
+        ("/api/ai/tailor-resume", {"resume_content": "cv", "job_description": "jd"}),
+        (
+            "/api/cover-letters/generate",
+            {
+                "resume_content": "cv",
+                "job_description": "jd",
+                "company_name": "Acme",
+                "position": "Dev",
+            },
+        ),
+        ("/api/nudges/draft", {"nudge_type": "stale_followup", "entity_type": "job"}),
+    ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("path", "body"), CASES)
+    async def test_missing_key_is_a_clear_503(
+        self, client: AsyncClient, test_profile: Profile, auth_headers: dict, path, body
+    ):
+        with patch(
+            "app.services.llm_service.get_llm_service", side_effect=LLMConfigurationError("no key")
+        ):
+            response = await client.post(path, json=body, headers=auth_headers)
+        assert response.status_code == 503
+        assert response.json()["detail"] == "AI features are not set up on this server."
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("path", "body"), CASES)
+    async def test_provider_error_hides_the_cause(
+        self, client: AsyncClient, test_profile: Profile, auth_headers: dict, path, body
+    ):
+        with patch(
+            "app.services.llm_service.get_llm_service", side_effect=RuntimeError("secret detail")
+        ):
+            response = await client.post(path, json=body, headers=auth_headers)
+        assert response.status_code == 500
+        assert "try again later" in response.json()["detail"]
+        assert "secret detail" not in response.json()["detail"]
+        assert "failed. " not in response.json()["detail"]
