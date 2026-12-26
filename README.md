@@ -3,18 +3,17 @@
 A resume and job-search toolkit: ATS scoring, resume tailoring, cover letters and a
 job-tracking board, served by a FastAPI backend and a Next.js frontend.
 
-The part worth reading is the LLM layer. `backend/app/services/llm_service.py` wraps five
-providers (OpenAI, Anthropic, Google, Ollama, and a mock) behind one interface, maps each
-SDK's failures onto an eight-class `LLMError` hierarchy that carries a `retryable` flag, retries
-only those with tenacity (3 attempts, exponential backoff from 1 s to 30 s with jitter), and
-caches responses in a 100-entry, one-hour `TTLCache` keyed by provider, prompt and user so
-two users never share a cached answer. The ATS score is deliberately *not* an LLM call:
-`backend/app/services/ats_analyzer.py` does keyword, section and formatting scoring
-algorithmically, so it is deterministic, free, and testable without a key; the LLM is only
-consulted for wording suggestions when the caller opts in (`use_llm_suggestions`). The
-tradeoff is documented in `backend/app/routers/ai.py` next to the `/api/ai/ats-analyze`
-endpoint. Real ATS systems are keyword matchers, so matching them algorithmically is more
-honest than asking a model to guess a number.
+`backend/app/services/llm_service.py` wraps five providers (OpenAI, Anthropic, Google, Ollama,
+and a mock) behind one interface, maps each SDK's failures onto an eight-class `LLMError`
+hierarchy that carries a `retryable` flag, retries only those with tenacity (3 attempts,
+exponential backoff from 1 s to 30 s with jitter), and caches responses in a 100-entry, one-hour
+`TTLCache` keyed by provider, prompt and user so two users never share a cached answer. The ATS
+score is deliberately *not* an LLM call: `backend/app/services/ats_analyzer.py` does keyword,
+section and formatting scoring algorithmically, so it is deterministic, free, and testable
+without a key; the LLM is only consulted for wording suggestions when the caller opts in
+(`use_llm_suggestions`). The tradeoff is documented in `backend/app/routers/ai.py` next to the
+`/api/ai/ats-analyze` endpoint. The score is a keyword match, not a prediction of how any employer's
+system would score the resume.
 
 This runs locally. It is not deployed anywhere; [docs/go-live.md](docs/go-live.md) lists what that takes. `LLM_PROVIDER` defaults to `mock`, so
 everything works with no API key; set a provider in `.env` for real generations.
