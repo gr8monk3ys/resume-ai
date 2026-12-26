@@ -71,8 +71,10 @@ from app.middleware.auth import (
 )
 from app.middleware.security import get_client_ip, get_user_agent
 from app.models.profile import Profile
+from app.models.subscription import Subscription
 from app.models.user import User
 from app.schemas.user import AuthStatusResponse, Token, UserCreate, UserResponse
+from app.services.billing_service import get_billing_service
 from app.services.email_service import get_email_service
 
 oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
@@ -650,6 +652,16 @@ def delete_account(
 
     user_id = current_user.id
     username = current_user.username
+
+    # Stripe would go on charging a subscription whose account is gone, so that ends first.
+    subscription = db.query(Subscription).filter(Subscription.user_id == user_id).first()
+    if subscription and subscription.stripe_subscription_id:
+        if not get_billing_service().cancel_subscription(str(subscription.stripe_subscription_id)):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Your subscription could not be cancelled, so your account was not deleted. "
+                "Please try again later.",
+            )
 
     profile = db.query(Profile).filter(Profile.user_id == user_id).first()
     if profile:

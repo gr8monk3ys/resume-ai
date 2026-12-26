@@ -137,6 +137,28 @@ class BillingService:
             return None
 
     # ------------------------------------------------------------------
+    # Cancellation
+    # ------------------------------------------------------------------
+
+    def cancel_subscription(self, stripe_subscription_id: str) -> bool:
+        """
+        Cancel a subscription at Stripe now, so it never charges again.
+
+        Returns True when it is cancelled or Stripe no longer has it.
+        """
+        if not self.enabled or stripe is None:
+            logger.error("Billing is off: cannot cancel subscription %s", stripe_subscription_id)
+            return False
+
+        try:
+            stripe.Subscription.cancel(stripe_subscription_id)
+        except Exception as exc:
+            if getattr(exc, "code", None) != "resource_missing":
+                logger.error("Failed to cancel subscription %s: %s", stripe_subscription_id, exc)
+                return False
+        return True
+
+    # ------------------------------------------------------------------
     # Webhooks
     # ------------------------------------------------------------------
 

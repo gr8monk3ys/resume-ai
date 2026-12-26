@@ -14,9 +14,11 @@ Tests:
 from unittest.mock import patch
 
 import pytest
+import stripe
 from httpx import AsyncClient
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.middleware.auth import create_access_token, create_refresh_token, get_password_hash
 from app.models.job_alert import JobAlert
 from app.models.job_filters import ApplicationQuestion, CompanyFilter, KeywordFilter
@@ -450,6 +452,52 @@ class TestDeleteAccount:
         assert response.status_code == 200
         for model in (CompanyFilter, KeywordFilter, ApplicationQuestion, JobAlert, Subscription):
             assert db.query(model).count() == 0
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("stripe_error", "status_code", "users_left"),
+        [
+            (None, 200, 0),
+            (stripe.InvalidRequestError("gone", "id", code="resource_missing"), 200, 0),
+            (stripe.APIConnectionError("down"), 503, 1),
+        ],
+    )
+    async def test_delete_account_ends_the_paid_subscription_first(
+        self,
+        client: AsyncClient,
+        db: Session,
+        test_user: User,
+        auth_headers: dict,
+        monkeypatch,
+        stripe_error,
+        status_code,
+        users_left,
+    ):
+        """Nobody is left paying for a deleted account."""
+        monkeypatch.setattr(get_settings(), "enable_billing", True)
+        db.add(
+            Subscription(
+                user_id=test_user.id,
+                plan="pro_monthly",
+                status="active",
+                stripe_subscription_id="sub_1",
+            )
+        )
+        db.commit()
+
+        with patch(
+            "app.services.billing_service.stripe.Subscription.cancel", side_effect=stripe_error
+        ) as cancel:
+            response = await client.request(
+                "DELETE",
+                "/api/auth/account",
+                json={"password": "testpassword123"},
+                headers=auth_headers,
+            )
+
+        cancel.assert_called_once_with("sub_1")
+        assert response.status_code == status_code
+        assert db.query(User).count() == users_left
 
     @pytest.mark.asyncio
     async def test_delete_account_wrong_password(

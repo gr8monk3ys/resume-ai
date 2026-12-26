@@ -38,6 +38,20 @@ def test_upgrade_head_matches_the_models(tmp_path):
     )
 
 
+def test_accepts_the_postgres_scheme_hosts_hand_out():
+    env = {**os.environ, "DATABASE_URL": "postgres://u:p@localhost/x", "TESTING": "true"}
+    # --sql prints the statements for that database without connecting to it.
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "a93ef862abc0:head", "--sql"],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "CREATE TABLE subscriptions" in result.stdout, result.stderr
+
+
 def test_catch_up_migration_can_be_rolled_back(tmp_path):
     database = tmp_path / "rolled_back.db"
 

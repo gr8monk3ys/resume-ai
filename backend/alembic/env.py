@@ -7,6 +7,7 @@ proper database URL handling.
 """
 
 import os
+import re
 import sys
 from logging.config import fileConfig
 
@@ -54,7 +55,8 @@ def get_url() -> str:
     # Try to get from environment first
     url = os.environ.get("DATABASE_URL")
     if url:
-        return url
+        # Hosts hand out postgres:// URLs, which SQLAlchemy refuses.
+        return re.sub(r"^postgres://", "postgresql://", url)
 
     # Try to import from app config (if available)
     try:

@@ -148,6 +148,32 @@ class TestCheckout:
         assert kwargs["success_url"].endswith("/settings?tab=billing&success=true")
 
     @pytest.mark.asyncio
+    async def test_checkout_refuses_a_second_subscription(
+        self, client: AsyncClient, db: Session, test_user: User, auth_headers: dict, monkeypatch
+    ):
+        """A subscriber who asks again is not charged for two subscriptions."""
+        settings = get_settings()
+        monkeypatch.setattr(settings, "enable_billing", True)
+        monkeypatch.setattr(settings, "stripe_secret_key", "sk_test_stub")
+        monkeypatch.setattr(settings, "stripe_pro_annual_price_id", "price_annual_stub")
+        db.add(
+            Subscription(
+                user_id=test_user.id,
+                plan="pro_monthly",
+                status="active",
+                stripe_subscription_id="sub_1",
+            )
+        )
+        db.commit()
+        with patch("app.services.billing_service.stripe") as mock_stripe:
+            response = await client.post(
+                "/api/billing/checkout", json={"plan": "pro_annual"}, headers=auth_headers
+            )
+
+        assert response.status_code == 409
+        mock_stripe.checkout.Session.create.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_checkout_without_a_price_is_unavailable(
         self, client: AsyncClient, test_user: User, auth_headers: dict, monkeypatch
     ):

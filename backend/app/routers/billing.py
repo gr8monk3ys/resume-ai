@@ -75,6 +75,14 @@ def create_checkout_session(
             detail="Upgrades are not available yet.",
         )
 
+    # Checkout always starts a new subscription: a second one would charge twice.
+    sub = db.query(Subscription).filter(Subscription.user_id == current_user.id).first()
+    if sub and sub.stripe_subscription_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You already have a subscription. Change it in Settings, under Billing.",
+        )
+
     billing_service = get_billing_service()
 
     success_url = body.success_url or f"{settings.app_url}/settings?tab=billing&success=true"
