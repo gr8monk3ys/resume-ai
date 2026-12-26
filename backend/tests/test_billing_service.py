@@ -277,6 +277,17 @@ class TestHandleCheckoutCompleted:
         assert free_subscription.plan == "pro_monthly"
         assert free_subscription.status == "active"
 
+    def test_keeps_the_plan_that_was_bought(self, db: Session, test_user: User):
+        session = {
+            "metadata": {"user_id": str(test_user.id), "plan": "pro_annual"},
+            "customer": "cus_y",
+            "subscription": "sub_y",
+        }
+
+        make_service()._handle_checkout_completed(session, db)
+
+        assert db.query(Subscription).one().plan == "pro_annual"
+
     def test_missing_user_id_is_noop(self, db: Session):
         service = make_service()
         session = {"metadata": {}, "customer": "cus_x", "subscription": "sub_x"}
@@ -307,6 +318,20 @@ class TestHandleSubscriptionUpdated:
         assert pro_subscription.current_period_end == datetime(
             2027, 1, 1, tzinfo=timezone.utc
         ).replace(tzinfo=None)
+
+    def test_reads_the_period_end_from_the_item(self, db: Session, pro_subscription: Subscription):
+        """Where Stripe has put it since API version 2025-03-31."""
+        period_end = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        subscription = {
+            "id": pro_subscription.stripe_subscription_id,
+            "status": "active",
+            "items": {"data": [{"current_period_end": int(period_end.timestamp())}]},
+        }
+
+        make_service()._handle_subscription_updated(subscription, db)
+
+        db.refresh(pro_subscription)
+        assert pro_subscription.current_period_end == period_end.replace(tzinfo=None)
 
     def test_monthly_interval_maps_to_pro_monthly(
         self, db: Session, pro_subscription: Subscription

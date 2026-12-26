@@ -73,6 +73,7 @@ from app.middleware.security import get_client_ip, get_user_agent
 from app.models.profile import Profile
 from app.models.user import User
 from app.schemas.user import AuthStatusResponse, Token, UserCreate, UserResponse
+from app.services.email_service import get_email_service
 
 oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
@@ -197,8 +198,23 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
         email=user_data.email,
     )
     db.add(profile)
+    if settings.enable_email:
+        user.email_verification_token = get_email_service().generate_verification_token()
     safe_commit(db, "user registration")
     db.refresh(user)
+
+    if settings.enable_email:
+        # send() logs its own failures, so a mail outage never blocks a registration.
+        email_service = get_email_service()
+        email_service.send(
+            str(user.email),
+            "Welcome to ResuBoost — verify your email",
+            email_service.render_welcome(
+                name=str(user.full_name or user.username),
+                email=str(user.email),
+                verify_url=f"{settings.app_url}/verify-email?token={user.email_verification_token}",
+            ),
+        )
 
     return user
 
@@ -679,16 +695,20 @@ def resend_verification(
     """Resend email verification link."""
     if current_user.email_verified:
         return {"message": "Email already verified"}
-    from app.services.email_service import get_email_service
-
     email_service = get_email_service()
     token = email_service.generate_verification_token()
     current_user.email_verification_token = token
     safe_commit(db, "update verification token")
     settings = get_settings()
     verify_url = f"{settings.app_url}/verify-email?token={token}"
-    html = email_service.render_verification(verify_url)
-    email_service.send(current_user.email, "Verify your email — ResuBoost", html)
+    html = email_service.render_verification(
+        name=current_user.full_name or current_user.username, verify_url=verify_url
+    )
+    if not email_service.send(current_user.email, "Verify your email — ResuBoost", html):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The verification email could not be sent.",
+        )
     return {"message": "Verification email sent"}
 
 

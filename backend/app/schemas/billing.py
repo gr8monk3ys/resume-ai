@@ -11,7 +11,8 @@ from pydantic import BaseModel
 class CheckoutRequest(BaseModel):
     """Request to create a Stripe Checkout session."""
 
-    price_id: str  # Stripe Price ID (monthly or annual)
+    # The server maps the plan to its Stripe Price ID, so a client can never pick the price.
+    plan: Literal["pro_monthly", "pro_annual"]
     success_url: Optional[str] = None
     cancel_url: Optional[str] = None
 

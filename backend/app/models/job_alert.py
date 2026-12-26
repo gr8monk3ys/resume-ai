@@ -5,7 +5,7 @@ Job alert model for real-time job notifications.
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import backref, relationship
 
 from app.database import Base
 
@@ -41,4 +41,4 @@ class JobAlert(Base):
     )
 
     # Relationships
-    user = relationship("User", backref="job_alerts")
+    user = relationship("User", backref=backref("job_alerts", passive_deletes=True))

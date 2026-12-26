@@ -8,10 +8,14 @@ Tests:
 - POST /api/billing/webhook — 400 when no stripe-signature header
 """
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
+from app.middleware.feature_gate import get_period_start, increment_usage
 from app.models.subscription import Subscription
 from app.models.user import User
 
@@ -88,7 +92,7 @@ class TestCheckout:
         """Returns 401 when no auth token provided."""
         response = await client.post(
             "/api/billing/checkout",
-            json={"price_id": "price_test123"},
+            json={"plan": "pro_monthly"},
         )
         assert response.status_code == 401
 
@@ -100,25 +104,80 @@ class TestCheckout:
         response = await client.post(
             "/api/billing/checkout",
             json={
-                "price_id": "price_test123",
-                "success_url": "http://localhost:3000/settings/billing?success=true",
-                "cancel_url": "http://localhost:3000/settings/billing",
+                "plan": "pro_monthly",
+                "success_url": "http://localhost:3000/settings?tab=billing&success=true",
+                "cancel_url": "http://localhost:3000/settings?tab=billing",
             },
             headers=auth_headers,
         )
         assert response.status_code == 503
 
     @pytest.mark.asyncio
-    async def test_checkout_missing_price_id(
+    async def test_checkout_missing_plan(
         self, client: AsyncClient, test_user: User, auth_headers: dict
     ):
-        """Returns 422 when price_id is missing."""
+        """Returns 422 when plan is missing."""
         response = await client.post(
             "/api/billing/checkout",
             json={},
             headers=auth_headers,
         )
         assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_checkout_sends_the_configured_price(
+        self, client: AsyncClient, test_user: User, auth_headers: dict, monkeypatch
+    ):
+        """The plan picks the Stripe price, and Stripe is told which plan it was."""
+        settings = get_settings()
+        monkeypatch.setattr(settings, "enable_billing", True)
+        monkeypatch.setattr(settings, "stripe_secret_key", "sk_test_stub")
+        monkeypatch.setattr(settings, "stripe_pro_annual_price_id", "price_annual_stub")
+        with patch("app.services.billing_service.stripe") as mock_stripe:
+            mock_stripe.checkout.Session.create.return_value = MagicMock(
+                id="cs_1", url="https://checkout.stripe.com/cs_1"
+            )
+            response = await client.post(
+                "/api/billing/checkout", json={"plan": "pro_annual"}, headers=auth_headers
+            )
+
+        assert response.json() == {"checkout_url": "https://checkout.stripe.com/cs_1"}
+        kwargs = mock_stripe.checkout.Session.create.call_args.kwargs
+        assert kwargs["line_items"] == [{"price": "price_annual_stub", "quantity": 1}]
+        assert kwargs["metadata"] == {"user_id": str(test_user.id), "plan": "pro_annual"}
+        assert kwargs["success_url"].endswith("/settings?tab=billing&success=true")
+
+    @pytest.mark.asyncio
+    async def test_checkout_without_a_price_is_unavailable(
+        self, client: AsyncClient, test_user: User, auth_headers: dict, monkeypatch
+    ):
+        """Billing switched on but half configured says so and never calls Stripe."""
+        settings = get_settings()
+        monkeypatch.setattr(settings, "enable_billing", True)
+        monkeypatch.setattr(settings, "stripe_secret_key", "sk_test_stub")
+        with patch("app.services.billing_service.stripe") as mock_stripe:
+            response = await client.post(
+                "/api/billing/checkout", json={"plan": "pro_monthly"}, headers=auth_headers
+            )
+
+        assert response.status_code == 503
+        mock_stripe.checkout.Session.create.assert_not_called()
+
+
+class TestUsage:
+    """Usage shown on the billing tab."""
+
+    @pytest.mark.asyncio
+    async def test_free_user_sees_metered_usage_when_billing_is_on(
+        self, client: AsyncClient, db: Session, test_user: User, auth_headers: dict, monkeypatch
+    ):
+        monkeypatch.setattr(get_settings(), "enable_billing", True)
+        increment_usage(db, test_user.id, "ai_generation", get_period_start("daily"))
+
+        data = (await client.get("/api/billing/status", headers=auth_headers)).json()
+
+        usage = {row["feature"]: (row["used"], row["limit"]) for row in data["usage"]}
+        assert usage == {"AI generation": (1, 3), "Job import": (0, 5), "Interview prep": (0, 1)}
 
 
 class TestPortal:

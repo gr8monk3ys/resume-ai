@@ -11,14 +11,21 @@ Tests:
 - Inactive user handling
 """
 
+from unittest.mock import patch
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session
 
 from app.middleware.auth import create_access_token, create_refresh_token, get_password_hash
+from app.models.job_alert import JobAlert
+from app.models.job_filters import ApplicationQuestion, CompanyFilter, KeywordFilter
 from app.models.profile import Profile
 from app.models.resume import Resume
+from app.models.subscription import Subscription
 from app.models.user import User
+from app.routers import auth as auth_router
+from app.services.email_service import EmailService
 
 
 class TestUserRegistration:
@@ -418,6 +425,33 @@ class TestDeleteAccount:
         assert me_response.status_code == 401
 
     @pytest.mark.asyncio
+    async def test_delete_account_with_filters_alerts_and_subscription(
+        self, client: AsyncClient, db: Session, test_user: User, auth_headers: dict
+    ):
+        """Rows that hang off the user, not the profile, go too."""
+        db.add_all(
+            [
+                CompanyFilter(user_id=test_user.id, company_name="Acme", filter_type="blacklist"),
+                KeywordFilter(user_id=test_user.id, keyword="unpaid", filter_type="exclude"),
+                ApplicationQuestion(user_id=test_user.id, question_pattern="years", answer="5"),
+                JobAlert(user_id=test_user.id, name="Python"),
+                Subscription(user_id=test_user.id, plan="free", status="active"),
+            ]
+        )
+        db.commit()
+
+        response = await client.request(
+            "DELETE",
+            "/api/auth/account",
+            json={"password": "testpassword123"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        for model in (CompanyFilter, KeywordFilter, ApplicationQuestion, JobAlert, Subscription):
+            assert db.query(model).count() == 0
+
+    @pytest.mark.asyncio
     async def test_delete_account_wrong_password(
         self, client: AsyncClient, db: Session, test_user: User, auth_headers: dict
     ):
@@ -481,3 +515,53 @@ class TestHealthAndRoot:
         response = await client.get("/health")
         assert response.status_code == 200
         assert response.json()["status"] == "healthy"
+
+
+class TestEmailVerification:
+    """Verification mail on registration and on request."""
+
+    @pytest.mark.asyncio
+    async def test_registration_sends_a_verification_link(
+        self, client: AsyncClient, db: Session, monkeypatch
+    ):
+        monkeypatch.setattr(auth_router.settings, "enable_email", True)
+        with patch.object(EmailService, "send", return_value=True) as send:
+            response = await client.post(
+                "/api/auth/register",
+                json={
+                    "username": "newcomer",
+                    "email": "newcomer@example.com",
+                    "password": "Correct-Horse-42!",
+                    "full_name": "<b>New</b>",
+                },
+            )
+        assert response.status_code == 201
+        token = db.query(User).filter(User.username == "newcomer").one().email_verification_token
+        to, _subject, html = send.call_args.args
+        assert to == "newcomer@example.com"
+        assert f"/verify-email?token={token}" in html
+        assert "<b>New</b>" not in html
+
+        verified = await client.get("/api/auth/verify-email", params={"token": token})
+        assert verified.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_resend_sends_a_link(self, client: AsyncClient, auth_headers: dict):
+        with patch.object(EmailService, "send", return_value=True) as send:
+            response = await client.post("/api/auth/resend-verification", headers=auth_headers)
+        assert response.status_code == 200
+        assert "/verify-email?token=" in send.call_args.args[2]
+
+    @pytest.mark.asyncio
+    async def test_resend_says_so_when_email_is_off(self, client: AsyncClient, auth_headers: dict):
+        response = await client.post("/api/auth/resend-verification", headers=auth_headers)
+        assert response.status_code == 503
+
+
+class TestHealth:
+    @pytest.mark.asyncio
+    async def test_unhealthy_database_is_a_503(self, client: AsyncClient):
+        """Hosts restart on the status code, not on the body."""
+        with patch("app.main.check_db_health", return_value={"status": "unhealthy"}):
+            response = await client.get("/health")
+        assert response.status_code == 503

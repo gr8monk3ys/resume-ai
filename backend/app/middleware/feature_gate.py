@@ -20,6 +20,7 @@ from app.database import get_db
 from app.middleware.auth import get_current_user
 from app.models.subscription import Subscription, UsageRecord
 from app.models.user import User
+from app.schemas.billing import UsageInfo
 
 # ---------------------------------------------------------------------------
 # Free tier limits
@@ -218,6 +219,22 @@ def is_pro_user(subscription: Optional[Subscription]) -> bool:
         return bool(now <= grace_deadline)
 
     return False
+
+
+def get_metered_usage(db: Session, user_id: int) -> list[UsageInfo]:
+    """A free user's use of each per-period feature; empty while billing is off."""
+    if not get_settings().enable_billing:
+        return []
+    return [
+        UsageInfo(
+            feature=feature.replace("_", " ").capitalize().replace("Ai ", "AI "),
+            used=get_usage_count(db, user_id, feature, get_period_start(config["period"])),
+            limit=config["limit"],
+            reset_at=get_period_reset(config["period"]),
+        )
+        for feature, config in FREE_TIER_LIMITS.items()
+        if config["period"] != "total"
+    ]
 
 
 # ---------------------------------------------------------------------------
